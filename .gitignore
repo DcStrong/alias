@@ -151,3 +151,11 @@ vite.config.ts.timestamp-*
 # Local project additions
 .DS_Store
 coverage/
+
+# Private deployment files and site ownership verification
+/.local-deploy/
+/deploy/verification/
+/deploy/*.service
+/deploy/*.timer
+/deploy/nginx-*.conf
+/deploy/provision.sh
