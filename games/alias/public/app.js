@@ -1,6 +1,8 @@
-import {escapeHtml as esc,guesserButtons,createCardSubmitter} from './guesser.js';
+import {escapeHtml as esc} from '../../../public/html.js';
+import {guesserButtons,createCardSubmitter} from './guesser.js';
 import {turnRoles,rotationEstimate,historyMarkup,settingsMarkup,createSettingsDraft} from './turns.js';
 const app=document.querySelector('#app'), connection=document.querySelector('#connection');
+const homeMarkup=app.innerHTML;
 let state,events,busy=false,clockOffset=0,toastTimer,me=null,providers={};
 const $=s=>document.querySelector(s);
 const settingsDraft=createSettingsDraft();let settingsBaseline=null;
@@ -20,7 +22,19 @@ const submitCard=createCardSubmitter({current:()=>busy?null:currentCardIntent(),
 function disableCardActions(){app.querySelectorAll('[data-winner],[data-result],#award-last').forEach(button=>button.disabled=busy);}
 // Enter repeats produce click events without a repeat flag: stop them at keydown.
 app.addEventListener('keydown',event=>{if(event.repeat&&['Enter',' '].includes(event.key)&&event.target.closest('[data-winner],[data-result],#award-last'))event.preventDefault();});
-function home(){connection.textContent='Можно играть локально';app.innerHTML=`<div class="grid"><section class="hero"><div class="eyebrow">Слова простые. Эмоции настоящие.</div><h1>Вечер с друзьями.<br>Скажи это иначе.</h1><p>Объясните слово, не называя его. Успейте угадать как можно больше — и найдите свой общий язык.</p><div class="chips"><span class="chip">От 2 игроков</span><span class="chip">Один или несколько компьютеров</span><span class="chip">Без регистрации</span></div><div class="rule">Соберитесь у одного экрана или созвонитесь. На каждом компьютере можно добавить нескольких игроков и передавать устройство по очереди.</div></section><section class="panel"><h2>Собираем компанию?</h2><p>Создайте приватную комнату и поделитесь ссылкой с друзьями.</p><button id="create">Создать комнату</button>${loginOffer()}<div class="divider"></div><form id="join" class="stack"><label for="code">Уже позвали? Введите код комнаты</label><input id="code" placeholder="Например, A3F91C" maxlength="6" autocomplete="off" required pattern="[a-fA-F0-9]{6}"><button class="secondary">Присоединиться</button></form></section></div>`;$('#create').onclick=async()=>{try{accept(await request('/api/rooms',{}));attach();}catch(e){toast(e.message);}};$('#join').onsubmit=e=>{e.preventDefault();enter($('#code').value.trim().toUpperCase());};}
+function home(){
+ connection.textContent='Можно играть локально';
+ app.innerHTML=homeMarkup;
+ $('#home-account').innerHTML=loginOffer();
+ $('#create').onclick=async()=>{
+  try {accept(await request('/api/rooms',{}));attach();}
+  catch(error){toast(error.message);}
+ };
+ $('#join').onsubmit=event=>{
+  event.preventDefault();
+  enter($('#code').value.trim().toUpperCase());
+ };
+}
 const rules=s=>s.mode==='pair'?'Вы играете вдвоём. За угаданное слово +1 в общий счёт пары. Объясняйте друг другу по очереди.':s.mode==='rotating'?'Сменные пары: угадывает только назначенный участник. За слово +1 каждому из пары. За полный цикл каждый объяснит каждому и угадает у каждого.':s.mode==='ffa'?'Каждый играет за себя. Угадывают все, кроме объясняющего. За слово +1 объясняющему и +1 первому угадавшему; объясняющий выбирает его имя.':'Объясняющий играет для своей команды. Угадывают только его товарищи по команде. За слово +1 команде. В каждой команде нужно хотя бы два игрока. Для двух или трёх людей выберите другой режим.';
 function rosterList(players){return `<ul class="players">${players.map((p,index)=>`<li class="player">${p.avatar?`<img class="avatar-img" src="${esc(p.avatar)}" alt="">`:`<span class="avatar">${esc(p.name[0])}</span>`}<div class="grow"><strong>${esc(p.name)}</strong>${p.username?` <span class="subtle">@${esc(p.username)}</span>`:''}<div class="subtle ${p.online?'':'offline'}">${p.left?'Вышел':p.device===state.you?'На этом компьютере':p.online?'Онлайн':'Нет связи'}${p.device===state.host?' · ведущий':''}</div></div>${state.phase==='lobby'&&state.settings.mode==='teams'?`<select aria-label="Команда ${esc(p.name)}" class="teamselect" data-team="${p.id}" ${p.device!==state.you&&state.host!==state.you?'disabled':''}><option ${p.team==='A'?'selected':''}>A</option><option ${p.team==='B'?'selected':''}>B</option></select>`:''}${state.phase==='lobby'&&state.settings.mode==='teams'&&state.host===state.you?`<span class="team-order"><button class="secondary small" data-move="${p.id}" data-direction="up" aria-label="Поднять ${esc(p.name)} в команде ${p.team}" ${index===0?'disabled':''}>↑</button><button class="secondary small" data-move="${p.id}" data-direction="down" aria-label="Опустить ${esc(p.name)} в команде ${p.team}" ${index===players.length-1?'disabled':''}>↓</button></span>`:''}${state.phase==='lobby'&&(p.device===state.you||state.host===state.you)?`<button class="secondary small" data-remove="${p.id}" aria-label="Удалить ${esc(p.name)}">×</button>`:''}</li>`).join('')}</ul>`;}
 function roster(){
@@ -96,6 +110,18 @@ function fieldValue(el){return el.type==='checkbox'?String(el.checked):el.value;
 function loginOffer(){return providers.discord||providers.telegram?(me?`<p class="subtle">Вы вошли как ${esc(me.displayName)}. В комнате нажмите «Добавить себя».</p>`:`<p class="subtle"><a href="/login">Войти через Discord или Telegram</a>, чтобы в игре были ваш ник и аватар. Или играйте как гость.</p>`):'';}
 function addMeMarkup(){if(!me||state.players.some(p=>p.linked&&p.device===state.you))return '';return `<button type="button" class="secondary account-add" id="add-me">${me.avatar?`<img class="avatar-img small" src="${esc(me.avatar)}" alt="">`:''}Добавить себя: ${esc(me.displayName)}${me.username?' @'+esc(me.username):''}</button><p class="subtle">Чтобы играть под другим именем, впишите его в поле выше и нажмите эту кнопку.</p>`;}
 function renderAccount(){const link=$('#account');if(!link)return;link.hidden=!(me||providers.discord||providers.telegram);link.href='/login?return='+encodeURIComponent(location.pathname+location.search);link.innerHTML=me?`${me.avatar?`<img class="avatar-img small" src="${esc(me.avatar)}" alt="">`:''}${esc(me.displayName)}`:'Войти';}
-async function loadAccount(){try{const data=await (await fetch('/api/me')).json();me=data.account;providers=data.providers||{};}catch{me=null;}renderAccount();if(state)render();else if(!new URLSearchParams(location.search).get('room'))home();}
+async function loadAccount(){
+ try{const data=await (await fetch('/api/me')).json();me=data.account;providers=data.providers||{};}
+ catch{me=null;}
+ renderAccount();
+ if(state)render();
+ else if($('#home-account'))$('#home-account').innerHTML=loginOffer();
+}
+const code=new URLSearchParams(location.search).get('room')?.toUpperCase();
+if(code&&/^[A-F0-9]{6}$/.test(code)) {
+ app.innerHTML='';
+ enter(code);
+} else home();
+app.hidden=false;
 loadAccount();
-setInterval(updateTimer,200);const code=new URLSearchParams(location.search).get('room')?.toUpperCase();if(code&&/^[A-F0-9]{6}$/.test(code))enter(code);else home();
+setInterval(updateTimer,200);

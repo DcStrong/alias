@@ -1,0 +1,46 @@
+.eyebrow{font-size:12px;letter-spacing:2px;color:#b5ee7b;text-transform:uppercase;font-weight:700}
+.hero{padding:20px 24px 30px 0}
+.hero p{max-width:540px;font-size:17px}
+.chips{display:flex;gap:10px;flex-wrap:wrap;margin:28px 0}
+.chip{border:1px solid #ffffff20;padding:8px 12px;border-radius:30px;font-size:12px;color:#bdc6d9}
+.players{list-style:none;padding:0;margin:0}
+.player{display:flex;align-items:center;gap:12px;padding:15px 0;border-bottom:1px solid #ffffff0d}
+.offline{color:#dba677}
+.roomhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:30px;gap:16px}
+.roomhead h1{font-size:32px;margin:8px 0}
+.settings{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.wordcard{text-align:center;background:#f0f3e8;color:#18222a;padding:65px 25px;border-radius:22px;margin:22px 0;min-height:230px;display:grid;place-content:center}
+.word{font-size:clamp(32px,5vw,62px);font-weight:850;letter-spacing:-1.5px;overflow-wrap:anywhere}
+.wordcard .subtle{color:#65715e}
+.timer{font-size:42px;font-variant-numeric:tabular-nums;font-weight:800;color:#b5ee7b}
+.actions{display:flex;gap:12px;flex-wrap:wrap}
+.actions>*{flex:1}
+.score{font-size:28px;font-weight:800;color:#b5ee7b}
+.history{max-height:300px;overflow:auto}
+.history .row{padding:9px 0;border-bottom:1px solid #ffffff10}
+.bigicon{font-size:52px;margin:20px}
+#toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#f1d78f;color:#25202b;border-radius:12px;max-width:90%;padding:14px 22px;box-shadow:0 10px 40px #0005;display:none}
+.teamselect{width:100px}
+.ready{color:#b5ee7b}
+@media(max-width:760px){
+.roomhead{align-items:flex-start;flex-wrap:wrap}
+.settings{grid-template-columns:1fr 1fr}
+.wordcard{padding:45px 18px}
+.actions{flex-direction:column}
+}
+.guesser-buttons{display:flex;gap:10px;flex-wrap:wrap}.guesser-choice[aria-pressed="true"]{background:#b5ee7b;color:#18222a;box-shadow:0 0 0 2px #b5ee7b55}.completed-word{margin-top:22px}.completed-word strong{display:block;margin-top:5px;font-size:22px;overflow-wrap:anywhere}
+/* Настройки и состав игроков на узком экране. */
+.settings > * { min-width: 0; }
+.settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.player { flex-wrap: wrap; }
+.player > .avatar { flex-shrink: 0; }
+.player > .grow { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
+.player > button { flex-shrink: 0; max-width: 100%; }
+.teamselect { width: 6.25rem; flex: 0 0 auto; }
+@media (max-width: 400px) {
+  .settings { grid-template-columns: minmax(0, 1fr); }
+}
+.team-roster{margin-bottom:22px}.team-order{display:flex;gap:6px;flex-shrink:0}.team-order button:disabled{cursor:default}
+.turn-roles{font-size:20px;margin:18px 0;overflow-wrap:anywhere}
+.check{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:14px;color:#edf0ff;cursor:pointer}.check[hidden]{display:none}.check input{width:18px;height:18px;padding:0;accent-color:#b5ee7b}.check .subtle{flex-basis:100%;font-size:12px}
+.hint{display:block;font-size:13px;font-weight:400;color:#a0abc3;margin-top:4px;line-height:1.5}.wordcard .hint{font-size:16px;color:#3d4738;max-width:520px;margin:18px auto 0}

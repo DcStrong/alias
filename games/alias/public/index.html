@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head><!--head--><link rel="stylesheet" href="/alias.css"></head>
+<body>
+  <header>
+    <a href="/" class="logo">скажи<span>иначе.</span></a>
+    <span class="tag">Игра, которая сближает</span>
+    <span id="connection">Подключение…</span>
+    <a id="account" class="account-link" href="/login" hidden>Войти</a>
+  </header>
+  <main id="app">
+    <!--modes-->
+    <div class="grid">
+      <section class="hero">
+        <div class="eyebrow">Слова простые. Эмоции настоящие.</div>
+        <h1>Вечер с друзьями.<br>Скажи это иначе.</h1>
+        <p>«Скажи иначе» — бесплатная онлайн-игра в слова для друзей. Объясняйте слова и угадывайте их на время.</p>
+        <div class="chips">
+          <span class="chip">От 2 игроков</span>
+          <span class="chip">Один или несколько компьютеров</span>
+          <span class="chip">Без регистрации</span>
+        </div>
+        <div class="rule">Соберитесь у одного экрана или созвонитесь. На каждом компьютере можно добавить нескольких игроков и передавать устройство по очереди. <a href="/rules">Правила игры</a></div>
+      </section>
+      <section class="panel">
+        <h2>Собираем компанию?</h2>
+        <p>Создайте приватную комнату и поделитесь ссылкой с друзьями.</p>
+        <button id="create" type="button">Создать комнату</button>
+        <div id="home-account"></div>
+        <div class="divider"></div>
+        <form id="join" class="stack">
+          <label for="code">Уже позвали? Введите код комнаты</label>
+          <input id="code" placeholder="Например, A3F91C" maxlength="6" autocomplete="off" required pattern="[a-fA-F0-9]{6}">
+          <button type="submit" class="secondary">Присоединиться</button>
+        </form>
+      </section>
+    </div>
+  </main>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <!--footer-->
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

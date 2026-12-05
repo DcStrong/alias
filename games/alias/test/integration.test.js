@@ -1,12 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {assertNoSecretValue} from '../test-support/privacy.js';
+import {assertNoSecretValue} from '../../../test-support/privacy.js';
 import {setTimeout as delay} from 'node:timers/promises';
-import {createServer} from '../server.js';
+import {createGameServer} from '../../../platform/server.js';
+import alias from '../module.js';
 import {WORDS, HARD_WORDS, MEDIUM_WORDS} from '../words.js';
 
 async function fixture(t){
- let clock=Date.now();const {server}=createServer({now:()=>clock});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ let clock=Date.now();const {server}=createGameServer([alias], {now:()=>clock});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const base=`http://127.0.0.1:${server.address().port}`,clients=[];
  t.after(async()=>{clients.forEach(c=>c.disconnect());server.closeAllConnections();await new Promise(r=>server.close(r));});
  class Client {

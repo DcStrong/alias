@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ru">
+<head><!--head--><link rel="stylesheet" href="/quiz-prototype.css"></head>
+<body class="quiz-page">
+  <header><a href="/" class="logo">скажи<span>иначе.</span></a><span class="tag">Игра, которая сближает</span></header>
+  <main>
+    <!--modes-->
+    <div id="quiz"></div>
+    <noscript>Включите JavaScript, чтобы сыграть раунд.</noscript>
+  </main>
+  <!--footer-->
+  <nav class="prototype-switch" aria-label="Сравнить прототипы">
+    <button id="prev-view" class="secondary" aria-label="Предыдущий прототип">←</button>
+    <span><small>Вид прототипа</small><strong id="view-name"></strong></span>
+    <button id="next-view" class="secondary" aria-label="Следующий прототип">→</button>
+  </nav>
+  <script type="module" src="/quiz-prototype.js"></script>
+</body></html>

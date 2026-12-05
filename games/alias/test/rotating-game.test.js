@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../game.js';
-import { assertNoSecretValue } from '../test-support/privacy.js';
+import { assertNoSecretValue } from '../../../test-support/privacy.js';
 
 for(const role of ['active','guesser'])test(`уход ${role} после таймера закрывает недоступный поздний зачёт`,()=>{
   const f=table();f.configure({cycles:1});f.start();

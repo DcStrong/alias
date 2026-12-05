@@ -1,4 +1,4 @@
-import {escapeHtml as esc} from './guesser.js';
+import {escapeHtml as esc} from '../../../public/html.js';
 
 export function createSettingsDraft() {
   let draft={};

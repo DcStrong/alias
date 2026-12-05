@@ -1,4 +1,4 @@
-export const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+import {escapeHtml} from '../../../public/html.js';
 
 export function guesserButtons(players,activeId) {
   const choices=players.filter(player=>!player.left&&player.id!==activeId);
