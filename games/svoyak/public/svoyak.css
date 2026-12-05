@@ -9,7 +9,7 @@
 .sv-preview > p:last-child { margin-bottom:0;font-size:.86rem; }
 .sv-board { display:grid;gap:6px; }
 .sv-row { display:grid;grid-template-columns: minmax(60px,1.3fr) repeat(8,minmax(0,1fr));gap:5px;align-items:stretch; }
-.sv-row > strong { align-self:center;font-size:clamp(.85rem,2vw,1.13rem); }
+.sv-row > strong { align-self:center;overflow-wrap:anywhere;font-size:clamp(.85rem,2vw,1.13rem); }
 .sv-cell,.sv-cell:disabled { background:#344a85;color:#ffe7ab;font-size:clamp(.9rem,1.7vw,1.25rem);font-variant-numeric:tabular-nums;letter-spacing:-.03em;padding:12px 3px;border-radius:6px;opacity:1; }
 .sv-cell:disabled { background:#283959;cursor:default;filter:none; }
 .sv-title,.sv-meta,.invite { display:flex;align-items:center;gap:12px;flex-wrap:wrap; }

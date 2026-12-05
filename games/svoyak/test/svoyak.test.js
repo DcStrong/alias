@@ -101,19 +101,28 @@ test('Пауза сохраняет оставшееся время, роль в
   act(host, 'judge', {correct: true});
 });
 
-test('В табло 3 темы по 8 цен, после 24 вопросов без нажатий итог 0 / 0', () => {
+test('В каждой теме восемь цен, после всех вопросов без нажатий итог 0 / 0', () => {
   const {room, host, a, act, view, advance} = setup();
   act(host, 'start');
   const board = view(host).board;
   const topics = new Set(board.map(c => c.topic));
-  assert.equal(topics.size, 3);
+  assert.ok(topics.size >= 7);
   for (const topic of topics) {
     assert.deepEqual(board.filter(c => c.topic === topic).map(c => c.value), [100,200,300,400,500,600,700,800]);
   }
+  assert.ok(topics.has('Слова из эмоджи'));
   for (const cell of board) {
     act(host, 'pick', {cell: cell.id});
     assert.ok(view(host).question.answer);
     assert.ok(view(a).question.text);
+    if (cell.topic === 'Слова из эмоджи') {
+      assert.doesNotMatch(view(a).question.text, /[а-яa-z]/iu);
+      assert.equal(view(a).question.answer, undefined);
+      if (cell.value === 100) {
+        assert.equal(view(a).question.text, '🌽🔥');
+        assert.equal(view(host).question.answer, 'Попкорн');
+      }
+    }
     advance(20_000);
     assert.throws(() => act(a, 'buzz'));
     assert.equal(room.phase, 'reveal');

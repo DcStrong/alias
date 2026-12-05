@@ -2,8 +2,7 @@ import {escapeHtml as esc} from '../../../public/html.js';
 const $ = s => document.querySelector(s);
 const root = $('#sv');
 const notice = text => { $('#message').textContent = text; };
-const preview = ['Космос', 'Слова', 'Числа'].flatMap((topic, row) =>
-  Array.from({length: 8}, (_, col) => ({id: row * 8 + col, topic, value: (col + 1) * 100})));
+const preview = JSON.parse(root.dataset.board);
 let room, stream, busy = false, offset = 0;
 const btn = (act,label,disabled=false) => `<button data-act="${act}" ${disabled?'disabled':''}>${label}</button>`;
 const playerName = id => esc(room.players.find(p=>p.id===id)?.name || 'Участник');
@@ -12,8 +11,8 @@ const standings = () => [...room.players].sort((a,b)=>b.score-a.score).map(p =>
 
 function board(cells, playable=false) {
   return `<div class="sv-board">${[...new Set(cells.map(c=>c.topic))].map(topic =>
-    `<div class="sv-row"><strong>${topic}</strong>${cells.filter(c=>c.topic===topic).map(c=>
-      `<button data-cell="${c.id}" class="sv-cell" ${playable&&!c.used?'':'disabled'} aria-label="${topic}, ${c.value}${c.used?', сыграно':''}">${c.used?'—':c.value}</button>`).join('')}</div>`
+    `<div class="sv-row"><strong>${esc(topic)}</strong>${cells.filter(c=>c.topic===topic).map(c=>
+      `<button data-cell="${c.id}" class="sv-cell" ${playable&&!c.used?'':'disabled'} aria-label="${esc(topic)}, ${c.value}${c.used?', сыграно':''}">${c.used?'—':c.value}</button>`).join('')}</div>`
   ).join('')}</div>`;
 }
 function home() {
@@ -21,7 +20,7 @@ function home() {
     <p>Ведущий открывает вопрос. Кто первым нажмёт «Знаю ответ», отвечает вслух. Верный ответ приносит цену вопроса, ошибка снимает столько же. Перед игрой соберитесь в голосовом звонке.</p>
     ${btn('create','Создать комнату ведущего')}<form id="join-form"><label for="code">Или войдите по коду</label>
     <div class="row"><input id="code" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="Код комнаты" required><button class="secondary">Войти</button></div></form></div>
-    <section class="sv-preview"><p class="sv-label">Игровое табло</p>${board(preview)}<p>3 темы · 24 вопроса · ведущий и 2–11 игроков</p></section></div>`;
+    <section class="sv-preview"><p class="sv-label">Игровое табло</p>${board(preview)}<p>Тем — ${new Set(preview.map(cell => cell.topic)).size} · Вопросов — ${preview.length} · ведущий и 2–11 игроков</p></section></div>`;
 }
 function lobby() {
   const me = room.players.find(p=>p.id===room.you);

@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {RoomSessions} from '../../platform/room-sessions.js';
-import {cells} from './questions.js';
+import {boardCells, cells} from './questions.js';
 
 const BUZZ_MS = 20_000;
 const ensure = (ok, message) => { if (!ok) throw new Error(message); };
@@ -55,7 +55,7 @@ export class Svoyak extends RoomSessions {
       responder: room.responder, attempted: room.attempted, notice: room.notice, paused: room.paused,
       deadline: room.paused ? null : room.deadline, serverNow: this.now(),
       players: room.players.map(p => ({id: p.id, name: p.name, score: p.score, online: online(room, p)})),
-      board: cells.map(({topic, value}, id) => ({id, topic, value, used: room.used.includes(id)})),
+      board: boardCells.map(cell => ({...cell, used: room.used.includes(cell.id)})),
       question: cell && {
         topic: cell.topic, value: cell.value, text: cell.text,
         answer: host || room.phase === 'reveal' ? cell.answer : undefined,
