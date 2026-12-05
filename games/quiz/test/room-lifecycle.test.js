@@ -59,7 +59,7 @@ test('Возврат в середине партии сохраняет счё�
  const team=(await act('createTeam',{name:'Друзья'})).teams[0].id;
  const d=room.devices[0];d.connections=1;
  await act('assignTeam',{team,device:d.id});await act('captain',{team,player:me});
- await act('start');await act('answer',{text:'Рим'});await act('next');
+ await act('start');await act('answer',{text:room.deck[0].correct ?? room.deck[0].answers[0]});await act('next');
  d.connections=0;advance(120000);engine.tick(room);
  const s=await (await post(base+'/resume',owner)).json();
  assert.equal(s.index,1);assert.equal(s.phase,'question');assert.equal(s.mine.captain,true);

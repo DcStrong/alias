@@ -12,7 +12,7 @@ function home() {
  root.innerHTML=`<div class="quiz-intro"><section><p class="kicker">Командная игра онлайн</p><h1>Квиз</h1>
  <p class="lead">Обсудите вопросы с друзьями и сдайте ответ капитаном. Соберите одну команду на нескольких устройствах или сыграйте против других команд.</p>
  ${btn('create','Создать комнату')}<form id="join"><label for="code">Войти по коду комнаты</label><div class="inline"><input id="code" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="Код из 6 символов" required><button class="secondary">Войти</button></div></form></section>
- <aside class="ticket"><p class="kicker">Программа игры</p><h2>12 вопросов</h2><ol><li><b>Разминка</b><small>4 вопроса</small></li><li><b>Логика</b><small>4 вопроса</small></li><li><b>Картинки</b><small>4 вопроса</small></li></ol><small>Без таймера · 1 балл за верный ответ</small></aside></div>`;
+ <aside class="ticket"><p class="kicker">Программа игры</p>${$('#quiz-program').innerHTML}<small>Без таймера · 1 балл за верный ответ</small></aside></div>`;
 }
 function participants() {
  return state.teams.filter(t=>t.players.length).map(t=>`<section class="box"><h3 class="team-name">${esc(t.name)}</h3><ul class="team-list">${t.players.map(p=>
@@ -71,7 +71,7 @@ function active() {
  ${!mine.entry?`<form id="idea-form"><label for="author">От кого</label><select id="author">${localPlayers().map(p=>option(p.id,p.name)).join('')}</select>
  <label for="idea">Предложить ответ</label><div class="inline"><input id="idea" maxlength="240" required placeholder="Ваша версия"><button class="secondary">Предложить</button></div></form>`:''}</section>`:'';
  const offline=state.host?state.teams.filter(t=>!t.online&&!t.submitted).map(t=>`<div class="box"><p>У команды «${esc(t.name)}» нет связи.</p><button class="secondary" data-offline="${t.id}">Засчитать пропуск на этот вопрос</button></div>`).join(''):'';
- return `<section class="question"><p class="kicker">${state.rounds[Math.floor(state.index/4)]} · Вопрос ${state.index%4+1} из 4</p><h2>${esc(q.text)}</h2>
+ return `<section class="question"><p class="kicker">${esc(state.rounds[Math.floor(state.index/state.perRound)])} · Вопрос ${state.index%state.perRound+1} из ${state.perRound}</p><h2>${esc(q.text)}</h2>
  ${q.image?`<img src="/quiz-images/${q.image}.png" width="760" height="320" alt="${esc(q.alt)}">`:''}${controls}</section>${ideas}${offline}`;
 }
 function review() {
@@ -87,7 +87,8 @@ function finished() {
  return `<section class="box"><p class="kicker">Квиз завершён</p><h2>${single?'Результат команды «'+esc(sorted[0].name)+'»':'Итоги команд'}</h2>
  ${single?`<p class="result-number">${sum(sorted[0])} из ${state.total}</p>`:''}
  ${sorted.map(t=>`<div class="label-row">${single?'':`<h3>${sorted.findIndex(x=>sum(x)===sum(t))+1} место · ${esc(t.name)} · ${sum(t)} из ${state.total}</h3>`}
- <ul class="team-list">${t.points.map((n,i)=>`<li>${state.rounds[i]} <b>${n} из 4</b></li>`).join('')}</ul></div>`).join('')}
+ <ul class="team-list">${t.points.map((n,i)=>`<li>${esc(state.rounds[i])} <b>${n} из ${state.perRound}</b></li>`).join('')}</ul></div>`).join('')}
+ ${state.host?btn('replay','Сыграть ещё раз'):'<p>Следующую партию может начать ведущий.</p>'}
  </section>`;
 }
 function render() {
@@ -128,7 +129,7 @@ function accept(s,entering=false) {
  if(!entering && (!state||state.code!==s.code))return;
  if(state && s.code===state.code && s.version<=state.version)return;
  if(s.phase==='closed'){leaveRoom(s.code,s.reason);return;}
- if(!state||s.phase!==state.phase||s.index!==state.index||s.team!==state.team)drafts.clear();
+ if(!state||s.gameNumber!==state.gameNumber||s.phase!==state.phase||s.index!==state.index||s.team!==state.team)drafts.clear();
  if(s.phase==='review')reviewDeadline=performance.now()+Math.max(0,s.reviewEndsAt-s.serverNow);
  state=s;render();updateCountdown();
 }
@@ -170,7 +171,7 @@ async function run(work) {
  try {await work();}catch(e){if(state)render();info(e.message||'Ошибка связи');}finally{busy=false;}
 }
 const act=(type,body={},clear=[])=>run(async()=>{
- const s=await post('/'+state.code+'/action',{type,index:state.index,...body});
+ const s=await post('/'+state.code+'/action',{type,index:state.index,gameNumber:state.gameNumber,...body});
  if(type==='add')addingPlayer=false;
  for(const id of clear){drafts.delete(id);const el=document.getElementById(id);if(el?.tagName==='INPUT')el.value='';}
  if(state && s.version<=state.version)render();

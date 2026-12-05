@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {RoomSessions} from '../../platform/room-sessions.js';
-import {pack, rounds} from './quiz-pack.js';
+import {drawGame, perRound, rounds, total} from './quiz-pack.js';
 
 const IDLE_MS = 10*60*1000;
 const ensure = (condition, message) => { if (!condition) throw Error(message); };
@@ -14,29 +14,34 @@ const device = (r,id) => r.devices.find(d=>d.id===id);
 const members = (r,id) => r.players.filter(p=>device(r,p.device).team===id);
 const teamOnline = (r,id) => members(r,id).some(p=>device(r,p.device).connections>0);
 const ownPlayers = (r,d) => r.players.filter(p=>p.device===d.id);
-const answerKey = q => q.options ? q.options[q.key] : q.answers[0];
+const answerKey = q => q.correct ?? q.answers[0];
 function beginQuestion(r,index) {
   r.index=index; r.phase='question'; r.entries=new Map(); r.ideas=new Map();
 }
+function startGame(r) {
+  r.deck=drawGame(r.history); r.gameNumber++;
+  for (const team of r.teams) team.points=rounds.map(()=>0);
+  beginQuestion(r,0);
+}
 function advanceAfterReview(r) {
   r.reviewEndsAt=null;
-  if (r.index===pack.length-1) r.phase='finished';
+  if (r.index===total-1) r.phase='finished';
   else beginQuestion(r,r.index+1);
 }
 function submit(r,t,answer,now) {
   ensure(!r.entries.has(t.id),'Ответ этой команды уже принят.');
-  const q=pack[r.index];
+  const q=r.deck[r.index];
   const correct=answer!==null && (q.options ? answer===answerKey(q) : q.answers.some(key=>normalize(key)===normalize(answer)));
   r.entries.set(t.id,{answer,correct});
   if (r.entries.size===r.teams.length) {
-    for (const team of r.teams) if (r.entries.get(team.id).correct) team.points[Math.floor(r.index/4)]++;
+    for (const team of r.teams) if (r.entries.get(team.id).correct) team.points[Math.floor(r.index/perRound)]++;
     r.phase='review'; r.reviewEndsAt=now+10000;
   }
 }
 
 export class Quiz extends RoomSessions {
   create() {
-    return super.create({lastActivity:this.now(),teams:[],reviewEndsAt:null,index:-1,ideas:new Map(),entries:new Map()});
+    return super.create({lastActivity:this.now(),teams:[],history:new Map(),deck:[],gameNumber:0,reviewEndsAt:null,index:-1,ideas:new Map(),entries:new Map()});
   }
   join(r,token) {
     const d=super.join(r,token);
@@ -117,7 +122,7 @@ export class Quiz extends RoomSessions {
         const active=r.teams.filter(team=>members(r,team.id).length);
         ensure(active.every(team=>members(r,team.id).some(p=>p.id===team.captain && device(r,p.device).connections)),'У каждой команды должен быть капитан в сети.');
         ensure(!r.devices.some(other=>other.connections && !ownPlayers(r,other).length),'Дождитесь, пока каждое подключённое устройство добавит игроков.');
-        r.teams=active; beginQuestion(r,0); break;
+        r.teams=active; startGame(r); break;
       }
       default: throw Error('Это действие пока недоступно.');
     }
@@ -136,7 +141,11 @@ export class Quiz extends RoomSessions {
     else {
       ensure(ownPlayers(r,d).length && t,'Вы не входите в состав партии.');
       ensure(a.index===r.index,'На экране уже другой вопрос.');
-      if (a.type==='next') {
+      ensure(a.gameNumber===r.gameNumber || (a.gameNumber===undefined && r.gameNumber===1),'Эта партия уже закончилась.');
+      if (a.type==='replay') {
+        this.host(r,d); ensure(r.phase==='finished','Сначала завершите текущую партию.');
+        startGame(r);
+      } else if (a.type==='next') {
         this.host(r,d); ensure(r.phase==='review','Сначала дождитесь всех команд.');
         advanceAfterReview(r);
       } else if (a.type==='claim') {
@@ -160,7 +169,7 @@ export class Quiz extends RoomSessions {
             ensure(ownPlayers(r,d).some(p=>p.id===t.captain),'Ответ сдаёт капитан.');
             ensure(a.type==='answer'||a.type==='skip','Неизвестное действие.');
             const value=a.type==='skip'?null:field(a.text,160);
-            if (value!==null && pack[r.index].options) ensure(pack[r.index].options.includes(value),'Выберите один из вариантов.');
+            if (value!==null && r.deck[r.index].options) ensure(r.deck[r.index].options.includes(value),'Выберите один из вариантов.');
             submit(r,t,value,this.now());
           }
         }
@@ -172,7 +181,7 @@ export class Quiz extends RoomSessions {
     if(r.phase==='closed')return {code:r.code,version:r.version,phase:'closed',reason:r.reason};
     const local=ownPlayers(r,d);
     const mine=local.length?r.teams.find(t=>t.id===d.team):null;
-    const q=pack[r.index], revealed=['review','finished'].includes(r.phase);
+    const q=r.deck[r.index], revealed=['review','finished'].includes(r.phase);
     return {code:r.code,version:r.version,phase:r.phase,host:r.host===d.id,canClose:r.creator===d.id,team:d.team,
       reviewEndsAt:r.reviewEndsAt,serverNow:this.now(),
       localNames:r.phase==='lobby'?local.map(p=>p.name):undefined,
@@ -180,7 +189,7 @@ export class Quiz extends RoomSessions {
         id:owner.id,team:owner.team,online:!!owner.connections,
         players:ownPlayers(r,owner).map(p=>({id:p.id,name:p.name}))
       })) : undefined,
-      local:local.map(p=>p.id),index:r.index,rounds,total:pack.length,
+      local:local.map(p=>p.id),index:r.index,rounds,total,perRound,gameNumber:r.gameNumber,
       teams:r.teams.map(t=>({id:t.id,name:t.name,captain:t.captain,online:teamOnline(r,t.id),points:t.points,
         players:members(r,t.id).map(p=>({id:p.id,name:p.name,online:!!device(r,p.device).connections})),
         submitted:r.entries.has(t.id),result:revealed?r.entries.get(t.id):undefined})),
