@@ -119,7 +119,7 @@ test('Одинаковые коды в двух играх разделяют co
     assert.equal((await post(base, quizPath + '/action', quizCookie, {type:'add', name:'Ира'})).status, 200);
     const after = await nextView();
     assert.equal(after.version, before.version + 1);
-    assert.deepEqual(after.teams[0].players.map(p => p.name), ['Ира']);
+    assert.deepEqual(after.localNames, ['Ира']);
     assert.equal(app.engines.get('alias').rooms.get(code).players.length, 0);
   } finally {
     await reader.cancel();

@@ -13,14 +13,22 @@ function setup() {
   function act(d,type,extra={}) {game.action(room,d,{index:room.index,type,...extra});}
   const a=join('Аня'), b=join('Борис');
   const view=d=>game.view(room,d);
-  return {game,room,a,b,join,act,view,advance(ms){now+=ms;game.tick(room);},drop(d){d.connections=0;d.disconnectedAt=now;}};
+  function team(name,devices) {
+    act(a,'createTeam',{name});
+    const id=room.teams.at(-1).id;
+    for(const member of devices)act(a,'assignTeam',{team:id,device:member.id});
+    act(a,'captain',{team:id,player:view(devices[0]).local[0]});
+    return id;
+  }
+  team('Первые',[a,b]);
+  return {game,room,a,b,join,act,view,team,advance(ms){now+=ms;game.tick(room);},drop(d){d.connections=0;d.disconnectedAt=now;}};
 }
 
 test('Квиз: одна команда на двух устройствах проходит 12 вопросов, одна сдача открывает разбор',()=>{
   const {room,a,b,act,view,game}=setup();
   act(a,'add',{name:'Ира'}); act(b,'add',{name:'Илья'});
   assert.equal(view(a).teams[0].players.length,4);
-  act(b,'captain',{player:view(b).local[0]});
+  act(a,'captain',{team:b.team,player:view(b).local[0]});
   act(a,'start');
   for(let index=0;index<pack.length;index++){
     assert.equal(view(a).phase,'question');assert.equal(view(a).solution,undefined);
@@ -43,9 +51,9 @@ test('Квиз: одна команда на двух устройствах п�
 });
 
 test('Квиз: соперники не получают подсказку, решение, очки или текст сдачи до общего разбора',()=>{
-  const {room,a,b,act,view}=setup();
+  const {room,a,b,act,view,team}=setup();
   act(a,'add',{name:'Ира'});act(b,'add',{name:'Илья'});
-  act(b,'team',{name:'Синие'});act(a,'start');
+  team('Синие',[b]);act(a,'start');
   act(b,'idea',{player:view(b).local[0],text:'секрет команды'});
   act(b,'answer',{text:pack[0].options[pack[0].key]});
   const rival=view(a);
@@ -65,8 +73,8 @@ test('Квиз: соперники не получают подсказку, р�
 });
 
 test('Квиз: возврат капитана, 30 секунд на передачу, смена ведущего и пропуск отключённой команды',()=>{
-  const {room,game,a,b,join,act,view,advance,drop}=setup();
-  const c=join('Катя');act(c,'team',{name:'Третьи'});act(a,'start');drop(a);advance(29999);
+  const {room,game,a,b,join,act,view,advance,drop,team}=setup();
+  const c=join('Катя');team('Третьи',[c]);act(a,'start');drop(a);advance(29999);
   const player=view(b).local[0];
   assert.throws(()=>act(b,'claim',{player}));assert.equal(game.join(room,a.token),a);
   a.connections=1;advance(2);assert.equal(view(b).mine.canClaim,false);
@@ -78,12 +86,33 @@ test('Квиз: возврат капитана, 30 секунд на перед
   assert.throws(()=>act(b,'offlineSkip',{team:view(c).team}));
 });
 
-test('Квиз: смена команды перемещает всех игроков устройства и выбирает нового капитана',()=>{
-  const {a,b,act,view}=setup();
-  act(a,'add',{name:'Ира'});act(a,'team',{name:'Зелёные'});
-  const [first,second]=view(a).teams;
-  assert.equal(first.captain,view(b).local[0]);
-  assert.deepEqual(second.players.map(p=>p.name),['Аня','Ира']);
-  assert.throws(()=>act(b,'captain',{player:second.captain}));
-  act(a,'team',{team:first.id});assert.equal(view(a).teams.length,1);
+test('Квиз: составами управляет ведущий, одно устройство переходит целиком',()=>{
+  const {a,b,act,view,team}=setup();
+  act(a,'add',{name:'Ира'});
+  assert.equal(view(b).seats,undefined);
+  assert.throws(()=>act(b,'createTeam',{name:'Чужие'}));
+  assert.throws(()=>act(b,'assignTeam',{team:a.team,device:a.id}));
+  assert.throws(()=>act(b,'captain',{team:a.team,player:view(b).local[0]}));
+  const first=a.team;
+  team('Зелёные',[a]);
+  assert.equal(view(a).teams[0].captain,null);
+  assert.deepEqual(view(a).teams[1].players.map(p=>p.name),['Аня','Ира']);
+  assert.throws(()=>act(a,'start'));
+  act(a,'captain',{team:first,player:view(b).local[0]});
+  act(a,'start');
+});
+
+test('Квиз: десять секунд от последней сдачи, ручной и автоматический переходы однократны',()=>{
+  const {room,a,b,act,view,team,advance}=setup();
+  team('Вторые',[b]);act(a,'start');act(a,'skip');
+  advance(20000);assert.equal(room.phase,'question');assert.equal(view(a).reviewEndsAt,null);
+  act(b,'skip');const end=view(a).reviewEndsAt;
+  assert.equal(end,view(b).serverNow+10000);
+  advance(9999);assert.equal(room.phase,'review');assert.equal(view(b).reviewEndsAt,end);
+  act(a,'next');advance(1);assert.equal(room.index,1);assert.equal(room.phase,'question');
+  for(let i=1;i<12;i++){
+    act(a,'skip');act(b,'skip');advance(9999);assert.equal(room.phase,'review');
+    advance(1);assert.equal(room.phase,i===11?'finished':'question');
+    assert.throws(()=>act(a,'next',{index:i}));
+  }
 });
