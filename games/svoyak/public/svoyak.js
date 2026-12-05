@@ -16,11 +16,11 @@ function board(cells, playable=false) {
   ).join('')}</div>`;
 }
 function home() {
-  root.innerHTML = `<div class="sv-intro"><div><p class="sv-label">Онлайн · Один раунд</p><h1>Свояк</h1>
-    <p>Ведущий открывает вопрос. Кто первым нажмёт «Знаю ответ», отвечает вслух. Верный ответ приносит цену вопроса, ошибка снимает столько же. Перед игрой соберитесь в голосовом звонке.</p>
+  root.innerHTML = `<div class="sv-intro"><div><p class="sv-label">Онлайн · Голосовая игра</p><h1>Свояк</h1>
+    <p>В каждом раунде пять случайных тем. Ведущий открывает вопрос. Кто первым нажмёт «Знаю ответ», отвечает вслух. Верный ответ приносит цену вопроса, ошибка снимает столько же. Перед игрой соберитесь в голосовом звонке.</p>
     ${btn('create','Создать комнату ведущего')}<form id="join-form"><label for="code">Или войдите по коду</label>
     <div class="row"><input id="code" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="Код комнаты" required><button class="secondary">Войти</button></div></form></div>
-    <section class="sv-preview"><p class="sv-label">Игровое табло</p>${board(preview)}<p>Тем — ${new Set(preview.map(cell => cell.topic)).size} · Вопросов — ${preview.length} · ведущий и 2–11 игроков</p></section></div>`;
+    <section class="sv-preview"><p class="sv-label">Пример раунда</p>${board(preview)}<p>Тем — ${new Set(preview.map(cell => cell.topic)).size} · Вопросов — ${preview.length} · ведущий и 2–11 игроков</p></section></div>`;
 }
 function lobby() {
   const me = room.players.find(p=>p.id===room.you);
@@ -36,13 +36,14 @@ function lobby() {
 function stage() {
   if (room.phase==='lobby') return lobby();
   if (room.paused) return '<h2>Игра на паузе</h2><p>Ждём возвращения ведущего. Вопрос и оставшееся время сохранены.</p>';
-  if (room.phase==='board') return `<p class="sv-label">Табло · сыграно ${room.board.filter(c=>c.used).length} из ${room.board.length}</p>
+  if (room.phase==='board') return `<p class="sv-label">Раунд ${room.round} · сыграно ${room.board.filter(c=>c.used).length} из ${room.board.length}</p>
     <h2>${room.host?'Выберите вопрос':'Ведущий выбирает вопрос'}</h2>${board(room.board,room.host)}`;
   if (room.phase==='finished') {
     const top = Math.max(...room.players.map(p=>p.score));
     const leaders = room.players.filter(p=>p.score===top);
-    return `<p class="sv-label">Раунд завершён</p><h2>${leaders.length===1?'Победа · ':'Ничья · '}${leaders.map(p=>esc(p.name)).join(', ')}</h2><p>Лучший результат — ${top}.</p>
-    <a class="button" href="/svoyak">Новая комната</a>`;
+    return `<p class="sv-label">Раунд ${room.round} завершён</p><h2>${leaders.length===1?'Победа · ':'Ничья · '}${leaders.map(p=>esc(p.name)).join(', ')}</h2><p>Лучший результат — ${top}.</p>
+    ${room.host ? btn('start','Начать следующий раунд',room.players.filter(p=>p.online).length<2) : '<p>Следующий раунд начнёт ведущий.</p>'}
+    <p class="subtle">Для продолжения нужны два игрока в сети. Счёт начнётся с нуля.</p><a href="/svoyak">Новая комната</a>`;
   }
   const q = room.question;
   const solution = q.answer ? `<div class="sv-solution"><small>Правильный ответ</small><strong>${esc(q.answer)}</strong></div>` : '';
@@ -58,7 +59,7 @@ function stage() {
     controls = room.host ? btn('next',room.board.every(c=>c.used)?'К результатам':'К табло') : '<p>Ведущий завершает разбор.</p>';
   }
   return `<div class="sv-meta"><p class="sv-label">${esc(q.topic)} · ${q.value} очков</p><span id="clock"></span></div>
-    <h2 class="sv-question">${esc(q.text)}</h2>${solution}${room.notice?`<p role="status">${esc(room.notice)}</p>`:''}${controls}`;
+    <h2 class="sv-question">${esc(q.text)}</h2>${q.picture ? `<pre class="sv-picture">${esc(q.picture)}</pre>` : ''}${solution}${room.notice?`<p role="status">${esc(room.notice)}</p>`:''}${controls}`;
 }
 function tickClock() {
   const clock = $('#clock');

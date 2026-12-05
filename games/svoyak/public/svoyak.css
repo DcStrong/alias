@@ -33,3 +33,5 @@
   .sv-row { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .sv-row > strong { grid-column:1/-1; margin-top:.5rem; }
 }
+
+.sv-picture { width:fit-content; max-width:100%; margin:0 0 1.25rem; padding:.45em; background:#fff; color:#222; border-radius:8px; font:clamp(20px,5.4vw,36px)/1.3 "Apple Color Emoji","Segoe UI Emoji",monospace; }

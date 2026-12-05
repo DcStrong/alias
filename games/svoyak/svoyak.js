@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {RoomSessions} from '../../platform/room-sessions.js';
-import {boardCells, cells} from './questions.js';
+import {dealRound, publicBoard} from './round.js';
 
 const BUZZ_MS = 20_000;
 const ensure = (ok, message) => { if (!ok) throw new Error(message); };
@@ -10,6 +10,7 @@ const nameKey = name => name.normalize('NFKC').toLowerCase().replaceAll('ё', '�
 export class Svoyak extends RoomSessions {
   create() {
     return super.create({
+      round: 0, cards: [], drawHistory: new Map(),
       step: 0, used: [], current: null, responder: null, attempted: [], notice: '',
       deadline: null, paused: false, lastDisconnect: null,
     });
@@ -47,17 +48,17 @@ export class Svoyak extends RoomSessions {
   view(room, device) {
     this.syncHost(room);
     const host = room.host === device.id;
-    const cell = cells[room.current];
+    const cell = room.cards[room.current];
     return {
-      code: room.code, version: room.version, step: room.step, phase: room.phase, host,
+      code: room.code, version: room.version, step: room.step, phase: room.phase, round: room.round, host,
       inviteOrigin: process.env.SVOYAK_INVITE_ORIGIN || undefined,
       you: room.players.find(p => p.device === device.id)?.id,
       responder: room.responder, attempted: room.attempted, notice: room.notice, paused: room.paused,
       deadline: room.paused ? null : room.deadline, serverNow: this.now(),
       players: room.players.map(p => ({id: p.id, name: p.name, score: p.score, online: online(room, p)})),
-      board: boardCells.map(cell => ({...cell, used: room.used.includes(cell.id)})),
+      board: publicBoard(room.cards, room.used),
       question: cell && {
-        topic: cell.topic, value: cell.value, text: cell.text,
+        topic: cell.topic, value: cell.value, text: cell.text, picture: cell.picture,
         answer: host || room.phase === 'reveal' ? cell.answer : undefined,
       },
     };
@@ -75,7 +76,7 @@ export class Svoyak extends RoomSessions {
 
   judge(room, correct) {
     const player = room.players.find(p => p.id === room.responder);
-    const value = cells[room.current].value;
+    const value = room.cards[room.current].value;
     player.score += correct ? value : -value;
     room.notice = player.name + (correct ? ' отвечает верно (+' : ' ошибается (−') + value + ').';
     room.responder = null;
@@ -111,10 +112,16 @@ export class Svoyak extends RoomSessions {
       }
       case 'start': {
         this.host(room, device);
-        ensure(room.phase === 'lobby', 'Раунд уже начался.');
+        ensure(room.phase === 'lobby' || room.phase === 'finished', 'Раунд уже начался.');
         const roster = room.players.filter(p => online(room, p));
         ensure(device.connections && roster.length >= 2, 'Для старта нужны ведущий и два подключённых игрока.');
-        room.players = roster;
+        if (room.phase === 'lobby') room.players = roster;
+        for (const player of room.players) player.score = 0;
+        room.cards = dealRound(room.drawHistory);
+        room.round++;
+        room.used = [];
+        room.attempted = [];
+        room.notice = '';
         room.lastDisconnect = device.disconnectedAt;
         room.phase = 'board';
         break;
@@ -122,7 +129,7 @@ export class Svoyak extends RoomSessions {
       case 'pick': {
         this.host(room, device);
         ensure(room.phase === 'board', 'Дождитесь открытия табло.');
-        ensure(Number.isInteger(action.cell) && cells[action.cell] && !room.used.includes(action.cell), 'Выберите свободную ячейку.');
+        ensure(Number.isInteger(action.cell) && room.cards[action.cell] && !room.used.includes(action.cell), 'Выберите свободную ячейку.');
         room.current = action.cell;
         room.used.push(action.cell);
         room.attempted = [];
@@ -146,7 +153,7 @@ export class Svoyak extends RoomSessions {
         this.host(room, device);
         ensure(room.phase === 'reveal', 'Дождитесь разбора ответа.');
         room.current = null;
-        room.phase = room.used.length === cells.length ? 'finished' : 'board';
+        room.phase = room.used.length === room.cards.length ? 'finished' : 'board';
         break;
       default:
         throw new Error('Неизвестное действие.');

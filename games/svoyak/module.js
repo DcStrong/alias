@@ -1,8 +1,8 @@
 import {Svoyak} from './svoyak.js';
-import {boardCells} from './questions.js';
+import {dealRound, publicBoard} from './round.js';
 import {escapeHtml} from '../../public/html.js';
 
-const preview = escapeHtml(JSON.stringify(boardCells));
+const preview = escapeHtml(JSON.stringify(publicBoard(dealRound(new Map()))));
 
 export default {
   id: 'svoyak',
