@@ -19,7 +19,13 @@ export function createGameServer(modules, options={}) {
  const indexPaths = [...modules.filter(game => !game.head(new URL(game.path, 'http://localhost')).noindex).map(game => game.path), ...infoPaths];
  const streams=new Map(), auth=options.auth||null;
  const publicOrigin=options.publicOrigin?.replace(/\/$/,'');
- const broadcast=r=>{ for(const [res,{room,d,mode}] of streams) if(room===r&&!res.writableEnded&&!res.destroyed) res.write(`data: ${JSON.stringify(mode.view(r,d))}\n\n`); };
+ const broadcast=r=>{
+  for(const [res,{room,d,mode}] of streams) {
+   if(room!==r||res.writableEnded||res.destroyed)continue;
+   res.write(`data: ${JSON.stringify(mode.view(r,d))}\n\n`);
+   if(!mode.rooms.has(r.code))res.end();
+  }
+ };
  const server=http.createServer(async(req,res)=>{
   const json=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
   try {
@@ -56,20 +62,27 @@ export function createGameServer(modules, options={}) {
     return json(404,{error:'Не найдено'});
    }
    let body={};if(req.method==='POST'){let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>8192){json(413,{error:'Запрос слишком большой'});return;}}body=JSON.parse(raw||'{}');}
-   const route=url.pathname.match(/^\/api\/([a-z0-9-]+)(?:\/([A-F0-9]{6})\/(join|events|action))?$/);
+   const route=url.pathname.match(/^\/api\/([a-z0-9-]+)(?:\/([A-F0-9]{6})\/(join|resume|events|action))?$/);
    const entry = route && rooms.get(route[1]);
    if(!entry)return json(404,{error:'Не найдено'});
    const base='/api/'+route[1];
    const {module, engine:mode} = entry;
    const cookieName=module.id;
-   const setDevice=(room,d)=>res.setHeader('Set-Cookie',`${cookieName}_${room.code}=${d.token}; HttpOnly; SameSite=Strict; Path=${base}/${room.code}${(req.socket.encrypted||process.env.COOKIE_SECURE==='true')?'; Secure':''}`);
+   const setDevice=(room,d)=>res.setHeader('Set-Cookie',`${cookieName}_${room.code}=${d.token}; HttpOnly; SameSite=Strict; Path=${base}/${room.code}${module.deviceCookieMaxAge ? '; Max-Age='+module.deviceCookieMaxAge : ''}${(req.socket.encrypted||process.env.COOKIE_SECURE==='true')?'; Secure':''}`);
    if(!route[2]&&req.method==='POST') {
     if(mode.rooms.size>=500)return json(503,{error:'Сервер заполнен'});
     const room=mode.create(),d=mode.join(room);setDevice(room,d);return json(201,mode.view(room,d));
    }
    const room=mode.rooms.get(route[2]);if(!room)return json(404,{error:'Комната не найдена или сервер был перезапущен'});
+   if(mode.expireIfIdle?.(room)){
+    broadcast(room);return json(404,{error:'Срок комнаты истёк'});
+   }
    const token=req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith(`${cookieName}_${room.code}=`))?.split('=')[1];
-   if(route[3]==='join'&&req.method==='POST') {
+   if(route[3]==='resume') {
+    if(!room.devices.some(d=>!d.left && d.token===token))return json(403,{error:'Сессия устройства недоступна. Войдите по приглашению.'});
+    if(req.method==='GET')return json(200,mode.view(room,mode.device(room,token)));
+   }
+   if((route[3]==='join'||route[3]==='resume')&&req.method==='POST') {
     const d=mode.join(room,token);setDevice(room,d);room.version++;broadcast(room);return json(200,mode.view(room,d));
    }
    const d=mode.device(room,token);
