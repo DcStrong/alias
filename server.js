@@ -2,12 +2,13 @@ import {realpathSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import alias from './games/alias/module.js';
 import quiz from './games/quiz/module.js';
+import svoyak from './games/svoyak/module.js';
 import {authFromEnv} from './auth/config.js';
 import {createGameServer} from './platform/server.js';
 
 // Игры, доступные на основном сайте.
 export function createServer(options = {}) {
-  const {server, engines} = createGameServer([alias, quiz], options);
+  const {server, engines} = createGameServer([alias, quiz, svoyak], options);
   return {server, game: engines.get(alias.id)};
 }
 

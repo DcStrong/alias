@@ -24,12 +24,12 @@ function post(base, path, cookie, body = {}) {
   });
 }
 
-test('В основном приложении доступны Alias и квиз, архивный пилот скрыт целиком', async t => {
+test('Основное приложение открывает три игры и выдаёт только публичные ресурсы', async t => {
   const base = await listen(t, createServer());
-  for (const module of [alias, quiz]) {
+  for (const module of [alias, quiz, svoyak]) {
     const html = await (await fetch(base + module.path)).text();
     assert.ok(html.includes(`href="${module.path}" aria-current="page"`));
-    assert.ok(!html.includes('/svoyak'));
+    for (const game of [alias, quiz, svoyak]) assert.ok(html.includes(`href="${game.path}"`));
     for (const asset of module.assets) assert.equal((await fetch(base + '/' + asset)).status, 200, asset);
     const created = await post(base, '/api/' + module.api);
     const {code} = await created.json();
@@ -37,10 +37,10 @@ test('В основном приложении доступны Alias и кви�
     assert.ok(created.headers.get('set-cookie').startsWith(module.id + '_' + code + '='));
     assert.ok(created.headers.get('set-cookie').includes(`Path=/api/${module.api}/${code}`));
   }
-  for (const path of ['/svoyak', '/svoyak.js', '/svoyak.css', '/quiz-pack.js', '/games/quiz/quiz-pack.js']) {
+  for (const path of ['/questions.js', '/games/svoyak/questions.js', '/quiz-pack.js', '/games/quiz/quiz-pack.js']) {
     assert.equal((await fetch(base + path)).status, 404, path);
   }
-  assert.equal((await post(base, '/api/svoyak')).status, 404);
+  assert.equal((await post(base, '/api/unknown-game')).status, 404);
 });
 
 for (const active of [alias, quiz, svoyak]) {
