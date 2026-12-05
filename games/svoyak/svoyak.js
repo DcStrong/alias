@@ -1,136 +1,156 @@
 import {randomUUID} from 'node:crypto';
 import {RoomSessions} from '../../platform/room-sessions.js';
+import {cells} from './questions.js';
 
-// Пакет остаётся на сервере. В представлении комнаты только открытый вопрос.
-const topics = [
-  ['Космос', [
-    ['Как называется естественный спутник Земли?', 'Луна'],
-    ['Какая планета проходит по орбите между Сатурном и Нептуном?', 'Уран'],
-    ['Как называется точка орбиты, в которой планета ближе всего к Солнцу?', 'Перигелий'],
-  ]],
-  ['Слова', [
-    ['Как называется часть речи, которая отвечает на вопросы «что делать?» и «что сделать?»?', 'Глагол'],
-    ['Как называется слово, противоположное другому по значению?', 'Антоним'],
-    ['Как называется слово вроде «радар», которое одинаково читается в обоих направлениях?', 'Палиндром', 'Палиндромон'],
-  ]],
-  ['Числа', [
-    ['Сколько рёбер у куба? Ответьте числом.', '12', 'двенадцать'],
-    ['Какое наименьшее простое число идёт после 30?', '31', 'тридцать один'],
-    ['Сколько разных пар можно составить из шести человек? Порядок в паре не учитывается.', '15', 'пятнадцать'],
-  ]],
-];
-const cells = topics.flatMap(([topic, row], i) => row.map(([text, answer, ...aliases], j) =>
-  ({id: i * row.length + j, topic, value: (j + 1) * 100, text, answer, aliases})));
-const normalize = s => s.normalize('NFKC').toLowerCase().replaceAll('ё', 'е').trim().replace(/[.!?]+$/, '').trim().replace(/\s+/g,' ');
+const BUZZ_MS = 20_000;
 const ensure = (ok, message) => { if (!ok) throw new Error(message); };
-const online = (r, p) => r.devices.some(d => d.id === p.device && d.connections > 0);
-const BUZZ_MS = 20000, ANSWER_MS = 20000, REVEAL_MS = 10000;
+const online = (room, player) => room.devices.some(d => d.id === player.device && d.connections > 0);
+const nameKey = name => name.normalize('NFKC').toLowerCase().replaceAll('ё', 'е').replace(/\s+/g, ' ');
 
 export class Svoyak extends RoomSessions {
   create() {
-    return super.create({step:0, used:[], current:null, chooser:null, responder:null, attempted:[], notice:'', deadline:null});
+    return super.create({
+      step: 0, used: [], current: null, responder: null, attempted: [], notice: '',
+      deadline: null, paused: false, lastDisconnect: null,
+    });
   }
-  join(r, token) {
-    const d = super.join(r, token);
-    if (r.phase === 'lobby' && !r.players.some(p => p.device === d.id)) {
-      r.players.push({id:randomUUID(), device:d.id, name:'Игрок ' + (r.players.length + 1), score:0});
+
+  join(room, token) {
+    const device = super.join(room, token);
+    if (room.phase === 'lobby' && room.host !== device.id && !room.players.some(p => p.device === device.id)) {
+      room.players.push({id: randomUUID(), device: device.id, name: 'Игрок ' + (room.players.length + 1), score: 0});
     }
-    return d;
+    return device;
   }
-  view(r, d) {
-    const cell = cells[r.current];
-    return {code:r.code, version:r.version, step:r.step, phase:r.phase, host:r.host === d.id,
-      inviteOrigin:process.env.SVOYAK_INVITE_ORIGIN || undefined, you:r.players.find(p => p.device === d.id)?.id, chooser:r.chooser, responder:r.responder,
-      players:r.players.map(p => ({id:p.id, name:p.name, score:p.score, online:online(r,p)})),
-      board:cells.map(({id,topic,value}) => ({id,topic,value,used:r.used.includes(id)})),
-      question:cell && {topic:cell.topic,value:cell.value,text:cell.text,
-        answer:r.phase === 'reveal' || r.phase === 'finished' ? cell.answer : undefined},
-      attempted:r.attempted, notice:r.notice, deadline:r.deadline, serverNow:this.now()};
+
+  changed(room) {
+    room.step++;
+    room.version++;
+    room.touched = this.now();
   }
-  changed(r) { r.step++; r.version++; r.touched = this.now(); }
-  reveal(r) {
-    r.phase = 'reveal'; r.responder = null; r.deadline = this.now() + REVEAL_MS;
+
+  // SSE updates connection counts before broadcasting a view, including on reconnect.
+  syncHost(room) {
+    if (room.phase === 'lobby' || room.phase === 'finished') return false;
+    const host = room.devices.find(d => d.id === room.host);
+    const paused = host.connections === 0;
+    if (room.paused === paused && (paused || room.lastDisconnect === host.disconnectedAt)) return false;
+    if (!paused && room.deadline !== null) {
+      room.deadline += this.now() - host.disconnectedAt;
+    }
+    room.paused = paused;
+    room.lastDisconnect = host.disconnectedAt;
+    this.changed(room);
+    return true;
   }
-  afterReveal(r) {
-    r.deadline = null;
-    if (r.used.length === cells.length) { r.phase = 'finished'; return; }
-    r.phase = 'board'; r.current = null; r.notice = '';
+
+  view(room, device) {
+    this.syncHost(room);
+    const host = room.host === device.id;
+    const cell = cells[room.current];
+    return {
+      code: room.code, version: room.version, step: room.step, phase: room.phase, host,
+      inviteOrigin: process.env.SVOYAK_INVITE_ORIGIN || undefined,
+      you: room.players.find(p => p.device === device.id)?.id,
+      responder: room.responder, attempted: room.attempted, notice: room.notice, paused: room.paused,
+      deadline: room.paused ? null : room.deadline, serverNow: this.now(),
+      players: room.players.map(p => ({id: p.id, name: p.name, score: p.score, online: online(room, p)})),
+      board: cells.map(({topic, value}, id) => ({id, topic, value, used: room.used.includes(id)})),
+      question: cell && {
+        topic: cell.topic, value: cell.value, text: cell.text,
+        answer: host || room.phase === 'reveal' ? cell.answer : undefined,
+      },
+    };
   }
-  settle(r, correct, timedOut = false) {
-    const player = r.players.find(p => p.id === r.responder);
-    const value = cells[r.current].value;
+
+  reveal(room) {
+    room.phase = 'reveal';
+    room.deadline = null;
+  }
+
+  openBuzz(room) {
+    room.phase = 'buzz';
+    room.deadline = this.now() + BUZZ_MS;
+  }
+
+  judge(room, correct) {
+    const player = room.players.find(p => p.id === room.responder);
+    const value = cells[room.current].value;
     player.score += correct ? value : -value;
-    r.notice = player.name + (correct ? ' отвечает верно' : timedOut ? ' не успевает ответить' : ' ошибается') + ' (' + (correct ? '+' : '−') + value + ').';
-    r.responder = null;
-    if (correct) { r.chooser = player.id; this.reveal(r); }
-    else if (r.players.some(p => !r.attempted.includes(p.id) && online(r,p))) {
-      r.phase = 'buzz'; r.deadline = this.now() + BUZZ_MS;
-    } else this.reveal(r);
-  }
-  tick(r) {
-    if (r.phase === 'lobby' || r.phase === 'board') {
-      const owner = r.phase === 'lobby' ? r.host : r.players.find(p => p.id === r.chooser)?.device;
-      const d = r.devices.find(device => device.id === owner);
-      if (d && !d.connections && this.now() - d.disconnectedAt >= this.graceMs) {
-        const next = r.players.find(p => online(r,p));
-        if (next) {
-          if (r.phase === 'lobby') r.host = next.device;
-          else r.chooser = next.id;
-          this.changed(r); return true;
-        }
-      }
+    room.notice = player.name + (correct ? ' отвечает верно (+' : ' ошибается (−') + value + ').';
+    room.responder = null;
+    if (!correct && room.players.some(p => !room.attempted.includes(p.id) && online(room, p))) {
+      this.openBuzz(room);
+    } else {
+      this.reveal(room);
     }
-    if (r.deadline === null || this.now() < r.deadline) return false;
-    if (r.phase === 'answer') this.settle(r,false,true);
-    else if (r.phase === 'buzz') { r.notice = 'Время на кнопку вышло.'; this.reveal(r); }
-    else if (r.phase === 'reveal') this.afterReveal(r);
-    else return false;
-    this.changed(r); return true;
   }
-  action(r, d, a) {
-    const me = r.players.find(p => p.device === d.id);
-    ensure(me, 'Вы не участвуете в этом раунде.');
-    ensure(r.step === a.step, 'Состояние игры изменилось. Проверьте табло.');
-    switch (a.type) {
+
+  tick(room) {
+    const changed = this.syncHost(room);
+    if (room.paused || room.deadline === null || this.now() < room.deadline) return changed;
+    room.notice = 'Время на кнопку вышло.';
+    this.reveal(room);
+    this.changed(room);
+    return true;
+  }
+
+  action(room, device, action) {
+    const me = room.players.find(p => p.device === device.id);
+    this.tick(room);
+    ensure(!room.paused, 'Игра на паузе. Ждём возвращения ведущего.');
+    ensure(room.step === action.step, 'Состояние игры изменилось. Проверьте табло.');
+    switch (action.type) {
       case 'name': {
-        ensure(r.phase === 'lobby', 'Имена выбирают до начала раунда.');
-        const name = typeof a.name === 'string' ? a.name.trim() : '';
+        ensure(me && room.phase === 'lobby', 'Имена игроков выбирают до начала раунда.');
+        const name = typeof action.name === 'string' ? action.name.trim() : '';
         ensure(name.length > 0 && name.length <= 24, 'Введите имя длиной до 24 символов.');
-        ensure(!r.players.some(p => p.id !== me.id && normalize(p.name) === normalize(name)), 'Это имя уже занято.');
+        ensure(!room.players.some(p => p.id !== me.id && nameKey(p.name) === nameKey(name)), 'Это имя уже занято.');
         me.name = name;
         break;
       }
       case 'start': {
-        this.host(r,d);
-        ensure(r.phase === 'lobby', 'Раунд уже начался.');
-        const roster = r.players.filter(p => online(r,p));
-        ensure(roster.length >= 2 && roster.includes(me), 'Для старта нужны два подключённых игрока.');
-        r.players = roster; r.chooser = me.id; r.phase = 'board';
+        this.host(room, device);
+        ensure(room.phase === 'lobby', 'Раунд уже начался.');
+        const roster = room.players.filter(p => online(room, p));
+        ensure(device.connections && roster.length >= 2, 'Для старта нужны ведущий и два подключённых игрока.');
+        room.players = roster;
+        room.lastDisconnect = device.disconnectedAt;
+        room.phase = 'board';
         break;
       }
       case 'pick': {
-        ensure(r.phase === 'board' && r.chooser === me.id, 'Сейчас выбирает другой игрок.');
-        ensure(Number.isInteger(a.cell) && cells[a.cell] && !r.used.includes(a.cell), 'Выберите свободную ячейку.');
-        r.current = a.cell; r.used.push(a.cell); r.phase = 'buzz';
-        r.attempted = []; r.notice = ''; r.deadline = this.now() + BUZZ_MS;
+        this.host(room, device);
+        ensure(room.phase === 'board', 'Дождитесь открытия табло.');
+        ensure(Number.isInteger(action.cell) && cells[action.cell] && !room.used.includes(action.cell), 'Выберите свободную ячейку.');
+        room.current = action.cell;
+        room.used.push(action.cell);
+        room.attempted = [];
+        room.notice = '';
+        this.openBuzz(room);
         break;
       }
       case 'buzz':
-        ensure(r.phase === 'buzz' && !r.attempted.includes(me.id), 'Кнопка сейчас недоступна.');
-        r.attempted.push(me.id); r.responder = me.id; r.phase = 'answer'; r.deadline = this.now() + ANSWER_MS;
+        ensure(me && room.phase === 'buzz' && !room.attempted.includes(me.id), 'Кнопка сейчас недоступна.');
+        room.attempted.push(me.id);
+        room.responder = me.id;
+        room.phase = 'answer';
+        room.deadline = null;
         break;
-      case 'answer': {
-        ensure(r.phase === 'answer' && r.responder === me.id, 'Сейчас отвечает другой игрок.');
-        ensure(typeof a.text === 'string' && a.text.trim() && a.text.length <= 100, 'Введите короткий ответ.');
-        const q = cells[r.current];
-        this.settle(r,[q.answer,...q.aliases].some(s => normalize(s) === normalize(a.text)));
+      case 'judge':
+        this.host(room, device);
+        ensure(room.phase === 'answer' && typeof action.correct === 'boolean', 'Сейчас нельзя оценить ответ.');
+        this.judge(room, action.correct);
         break;
-      }
       case 'next':
-        ensure(r.phase === 'reveal' && r.chooser === me.id, 'Дождитесь следующего вопроса.');
-        this.afterReveal(r); break;
-      default: throw new Error('Неизвестное действие.');
+        this.host(room, device);
+        ensure(room.phase === 'reveal', 'Дождитесь разбора ответа.');
+        room.current = null;
+        room.phase = room.used.length === cells.length ? 'finished' : 'board';
+        break;
+      default:
+        throw new Error('Неизвестное действие.');
     }
-    this.changed(r);
+    this.changed(room);
   }
 }
