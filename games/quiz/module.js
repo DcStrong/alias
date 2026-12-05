@@ -1,4 +1,4 @@
-import {categories, rounds, total, perRound} from './quiz-pack.js';
+import {categories, roundCount, total, perRound} from './quiz-pack.js';
 import {escapeHtml} from '../../public/html.js';
 import {Quiz} from './quiz.js';
 
@@ -16,8 +16,10 @@ export default {
   create: options => new Quiz(options),
   publicDir: new URL('./public/', import.meta.url),
   preparePage(html) {
-    const rows=rounds.map(title=>`<li><b>${escapeHtml(title)}</b><small>${questionCount(perRound)}</small></li>`).join('');
-    return html.replace('<!--quiz-program-->', () => `<template id="quiz-program"><h2>${questionCount(total)}</h2><ol>${rows}</ol></template>`);
+    const titles=categories.map(cat=>escapeHtml(cat.title)).join(' · ');
+    const program=`<h2>${questionCount(total)}</h2><p>${roundCount} раундов по ${questionCount(perRound)}. Темы чередуются между партиями.</p>
+      <details><summary>Темы квиза (${categories.length})</summary><p>${titles}</p></details>`;
+    return html.replace('<!--quiz-program-->', () => `<template id="quiz-program">${program}</template>`);
   },
   assets: ['quiz.js', 'quiz.css', ...images],
   template: 'quiz.html',

@@ -5,7 +5,7 @@
 .ticket,.question{border-radius:20px;padding:clamp(22px,4vw,42px)}
 .ticket{background:#1b243a;border:1px solid #38445c;color:#edf0ff}
 .question{background:#e8ebd9;color:#19231b;border-top:6px solid #b5ee7b}
-.ticket .kicker{color:#b5ee7b}.question .kicker{color:#456044}.ticket h2{font-size:2rem;margin:.5em 0}.ticket ol{padding:0;list-style:none}.ticket li,.team-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #aeb8a9}.ticket li{border-color:#38445c}.ticket small{color:#b4c0d5}
+.ticket .kicker{color:#b5ee7b}.question .kicker{color:#456044}.ticket h2{font-size:2rem;margin:.5em 0}.ticket details{margin:16px 0}.ticket summary{cursor:pointer;color:#c5efa2}.ticket details p{line-height:1.55}.team-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #aeb8a9}.ticket small{color:#b4c0d5}
 .play-grid{grid-template-columns:minmax(0,1.9fr) minmax(230px,1fr);align-items:start;gap:18px}.box{background:#1b2237;border:1px solid #38445c;border-radius:18px;padding:clamp(16px,3vw,26px);overflow-wrap:anywhere}
 .quiz-page .top,.quiz-page .inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.top{justify-content:space-between}.top .code{font-size:1rem}
 .quiz-page .inline>input,.quiz-page .inline>select{flex:1 1 10rem}.quiz-page label{margin:0}.quiz-page form,.quiz-page .field{display:grid;gap:7px;margin:14px 0}.box h2,.box h3{margin:0 0 12px}

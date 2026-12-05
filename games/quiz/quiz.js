@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {RoomSessions} from '../../platform/room-sessions.js';
-import {drawGame, perRound, rounds, total} from './quiz-pack.js';
+import {chooseCategories, drawGame, perRound, total} from './quiz-pack.js';
 
 const IDLE_MS = 10*60*1000;
 const ensure = (condition, message) => { if (!condition) throw Error(message); };
@@ -9,7 +9,7 @@ const field = (value, limit) => {
   ensure(typeof value === 'string' && value.trim() && value.trim().length <= limit, 'Проверьте длину введённого текста.');
   return value.trim();
 };
-const teamRecord = (id,name) => ({id,name,captain:null,points:rounds.map(()=>0)});
+const teamRecord = (id,name) => ({id,name,captain:null,points:[]});
 const device = (r,id) => r.devices.find(d=>d.id===id);
 const members = (r,id) => r.players.filter(p=>device(r,p.device).team===id);
 const teamOnline = (r,id) => members(r,id).some(p=>device(r,p.device).connections>0);
@@ -19,8 +19,10 @@ function beginQuestion(r,index) {
   r.index=index; r.phase='question'; r.entries=new Map(); r.ideas=new Map();
 }
 function startGame(r) {
-  r.deck=drawGame(r.history); r.gameNumber++;
-  for (const team of r.teams) team.points=rounds.map(()=>0);
+  const selected=chooseCategories(r.appearances);
+  r.rounds=selected.map(cat=>cat.title);
+  r.deck=drawGame(r.history,selected); r.gameNumber++;
+  for (const team of r.teams) team.points=r.rounds.map(()=>0);
   beginQuestion(r,0);
 }
 function advanceAfterReview(r) {
@@ -41,7 +43,7 @@ function submit(r,t,answer,now) {
 
 export class Quiz extends RoomSessions {
   create() {
-    return super.create({lastActivity:this.now(),teams:[],history:new Map(),deck:[],gameNumber:0,reviewEndsAt:null,index:-1,ideas:new Map(),entries:new Map()});
+    return super.create({lastActivity:this.now(),teams:[],history:new Map(),appearances:new Map(),rounds:[],deck:[],gameNumber:0,reviewEndsAt:null,index:-1,ideas:new Map(),entries:new Map()});
   }
   join(r,token) {
     const d=super.join(r,token);
@@ -189,7 +191,7 @@ export class Quiz extends RoomSessions {
         id:owner.id,team:owner.team,online:!!owner.connections,
         players:ownPlayers(r,owner).map(p=>({id:p.id,name:p.name}))
       })) : undefined,
-      local:local.map(p=>p.id),index:r.index,rounds,total,perRound,gameNumber:r.gameNumber,
+      local:local.map(p=>p.id),index:r.index,rounds:r.rounds,total,perRound,gameNumber:r.gameNumber,
       teams:r.teams.map(t=>({id:t.id,name:t.name,captain:t.captain,online:teamOnline(r,t.id),points:t.points,
         players:members(r,t.id).map(p=>({id:p.id,name:p.name,online:!!device(r,p.device).connections})),
         submitted:r.entries.has(t.id),result:revealed?r.entries.get(t.id):undefined})),

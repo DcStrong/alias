@@ -1,21 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {categories, drawGame, perRound, validateBank} from '../quiz-pack.js';
+import {categories, chooseCategories, drawGame, perRound, roundCount, total, validateBank} from '../quiz-pack.js';
 
-test('В пяти стартовых категориях есть запас на 25 полных партий', () => {
-  for (const id of ['warm','logic','pictures','geo','culture']) {
-    const category = categories.find(c => c.id === id);
-    assert.ok(category?.questions.length >= 100);
-    if (id === 'pictures') assert.ok(category.questions.every(q => q.image && q.alt));
+test('Полная ротация тем и вопросов в комнате', () => {
+  for (const id of ['warm','logic','pictures','geo','culture','food','history','nature','tech','games']) {
+    assert.ok(categories.find(cat => cat.id === id)?.questions.length >= 100, id);
   }
-  const history = new Map(), played = new Set();
-  for (let game = 0; game < 25; game++) {
-    const deck = drawGame(history, categories.filter(c => c.questions.length >= 100));
+  const appearances = new Map(), history = new Map(), played = new Set();
+  const stock = Math.min(...categories.map(cat => Math.floor(cat.questions.length/perRound)));
+  const games = Math.floor(stock*categories.length/roundCount);
+  for (let game = 0; game < games; game++) {
+    const chosen = chooseCategories(appearances);
+    assert.equal(new Set(chosen).size, roundCount);
+    const counts = categories.map(cat => appearances.get(cat.id) ?? 0);
+    assert.ok(Math.max(...counts)-Math.min(...counts) <= 1);
+    const deck = drawGame(history,chosen);
+    assert.equal(deck.length, total);
     for (const q of deck) {
       assert.ok(!played.has(q.id), q.id);
       played.add(q.id);
       if (q.options) assert.ok(q.options.includes(q.correct));
     }
+  }
+  assert.equal(played.size,games*total);
+});
+
+test('В логике и картинках смена чисел, рисунка или формулировки не создаёт новый замысел', () => {
+  for (const id of ['logic','pictures']) {
+    const cat = categories.find(c => c.id === id);
+    assert.equal(cat.distinctConcepts,true);
+    if (id === 'pictures') {
+      assert.equal(new Set(cat.questions.map(q=>q.image)).size,cat.questions.length);
+      assert.ok(cat.questions.every(q=>q.alt));
+    }
+    const original = {...cat.questions[0],text:'На рисунке 12 щенков. Сколько пар?'};
+    const copy = {...original,id:'new-card',concept:'another-label',text:'На рисунке 20 щенков. Сколько пар?',image:'another-picture',alt:'Схема'};
+    const check = () => validateBank([{...cat,questions:[original,copy,...cat.questions.slice(1,3)]}],()=>true);
+    assert.throws(check,/шаблона/);
+    copy.text='Совсем другая формулировка';copy.concept=original.concept;
+    assert.throws(check,/способ решения/);
   }
 });
 

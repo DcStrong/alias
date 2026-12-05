@@ -21,10 +21,18 @@ export function validateBank(categories, imageExists = id => existsSync(new URL(
     check(Number.isSafeInteger(cat.order) && cat.order > 0 && !orders.has(cat.order), 'нужен уникальный порядковый номер');
     check(Array.isArray(cat.questions) && cat.questions.length >= perRound, 'недостаточно вопросов для раунда');
     ids.add(cat.id); titles.add(canonical(cat.title)); orders.add(cat.order);
+    const concepts = new Set(), templates = new Set();
     for (const q of cat.questions) {
       const valid = (ok, message) => requireValue(ok, cat.id + '/' + q.id, message);
       valid(filled(q.id) && slug.test(q.id) && !questionIds.has(q.id), 'нужен уникальный ID вопроса');
       valid(filled(q.text) && filled(q.why), 'нужны вопрос и разбор');
+      if (cat.distinctConcepts) {
+        valid(filled(q.concept) && slug.test(q.concept) && !concepts.has(q.concept), 'повторяется способ решения или отсутствует concept');
+        const template = canonical(q.text).replace(/\d+/gu, '#');
+        valid(!templates.has(template), 'повтор шаблона вопроса со сменой чисел или рисунка');
+        concepts.add(q.concept);
+        templates.add(template);
+      }
       if (q.family !== undefined) valid(filled(q.family) && slug.test(q.family), 'проверьте группу похожих вопросов');
       const fingerprint = JSON.stringify([canonical(q.text), q.image ?? null]);
       valid(!prompts.has(fingerprint), 'вопрос уже есть');
@@ -48,8 +56,8 @@ export const categories = readdirSync(bankDir).filter(name => name.endsWith('.js
 });
 validateBank(categories);
 categories.sort((a,b) => a.order-b.order);
-export const rounds = categories.map(cat => cat.title);
-export const total = rounds.length * perRound;
+export const roundCount = Math.min(5, categories.length);
+export const total = roundCount * perRound;
 
 function shuffled(values) {
   const result = [...values];
@@ -58,6 +66,14 @@ function shuffled(values) {
     [result[i], result[j]] = [result[j], result[i]];
   }
   return result;
+}
+
+// Shuffle first so categories with equal usage have a random tie-break.
+export function chooseCategories(appearances) {
+  const count = cat => appearances.get(cat.id) ?? 0;
+  const chosen = shuffled(categories).sort((a,b) => count(a)-count(b)).slice(0, roundCount);
+  for (const cat of chosen) appearances.set(cat.id, count(cat)+1);
+  return chosen.sort((a,b) => a.order-b.order);
 }
 
 // Separate related puzzles whenever the remaining stock still offers a choice.
@@ -76,7 +92,7 @@ function pickQuestions(pool, count, previous = []) {
   return result.concat(deferred.slice(0, count-result.length));
 }
 
-export function drawGame(history, bank = categories) {
+export function drawGame(history, bank) {
   return bank.flatMap(category => {
     const seen = history.get(category.id) ?? new Set();
     history.set(category.id, seen);

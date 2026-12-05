@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Quiz} from '../quiz.js';
-import {rounds,total,perRound} from '../quiz-pack.js';
+import {total,perRound} from '../quiz-pack.js';
 
 function setup() {
   let now=1000;
@@ -47,7 +47,7 @@ test('Квиз: одна команда на двух устройствах п�
     if(index<total-1)assert.throws(()=>act(b,'skip',{index}));
   }
   assert.equal(room.phase,'finished');
-  assert.deepEqual(view(b).teams[0].points,rounds.map(()=>perRound));
+  assert.deepEqual(view(b).teams[0].points,room.rounds.map(()=>perRound));
 });
 
 test('Квиз: соперники не получают подсказку, решение, очки или текст сдачи до общего разбора',()=>{
@@ -64,13 +64,13 @@ test('Квиз: соперники не получают подсказку, р�
   assert.equal(rival.question.correct,undefined);
   assert.equal(rival.question.distractors,undefined);
   assert.equal(rival.question.why,undefined);
-  assert.deepEqual(rival.teams[1].points,rounds.map(()=>0));
+  assert.deepEqual(rival.teams[1].points,room.rounds.map(()=>0));
   assert.ok(!JSON.stringify(rival).includes('секрет команды'));
   assert.equal(view(b).mine.entry.correct,undefined);
   assert.throws(()=>act(b,'skip'));
   act(a,'skip');
   assert.equal(room.phase,'review');assert.equal(view(a).teams[1].result.correct,true);
-  assert.deepEqual(view(b).teams[1].points,rounds.map((_,i)=>Number(i===0)));
+  assert.deepEqual(view(b).teams[1].points,room.rounds.map((_,i)=>Number(i===0)));
 });
 
 test('Квиз: возврат капитана, 30 секунд на передачу, смена ведущего и пропуск отключённой команды',()=>{
@@ -132,7 +132,7 @@ test('Реванш сохраняет команду, сбрасывает оч�
   assert.equal(room.gameNumber,2);
   assert.equal(room.phase,'question'); assert.equal(room.index,0);
   assert.equal(view(a).teams[0].id,team); assert.equal(view(a).teams[0].captain,captain);
-  assert.deepEqual(view(b).teams[0].points,rounds.map(()=>0));
+  assert.deepEqual(view(b).teams[0].points,room.rounds.map(()=>0));
   assert.equal(view(a).mine.entry,null);
   assert.ok(room.deck.every(q=>!first.has(q.id)));
   assert.deepEqual(view(a).question,view(game.join(room,b.token)).question);
