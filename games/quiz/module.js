@@ -5,6 +5,7 @@ export default {
   label: 'Квиз',
   path: '/quiz',
   api: 'quiz',
+  deviceCookieMaxAge: 30*24*60*60,
   create: options => new Quiz(options),
   publicDir: new URL('./public/', import.meta.url),
   assets: ['quiz.js', 'quiz.css', ...[1, 2, 3, 4].map(n => `quiz-images/${n}.png`)],

@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {RoomSessions} from '../../platform/room-sessions.js';
 import {pack, rounds} from './quiz-pack.js';
 
+const IDLE_MS = 10*60*1000;
 const ensure = (condition, message) => { if (!condition) throw Error(message); };
 const normalize = s => s.normalize('NFKC').toLowerCase().replaceAll('ё','е').trim().replace(/[.!?]+$/, '').trim().replace(/\s+/gu,' ');
 const field = (value, limit) => {
@@ -35,7 +36,22 @@ function submit(r,t,answer,now) {
 
 export class Quiz extends RoomSessions {
   create() {
-    return super.create({teams:[],reviewEndsAt:null,index:-1,ideas:new Map(),entries:new Map()});
+    return super.create({lastActivity:this.now(),teams:[],reviewEndsAt:null,index:-1,ideas:new Map(),entries:new Map()});
+  }
+  join(r,token) {
+    const d=super.join(r,token);
+    r.creator ??= d.id;
+    r.lastActivity=this.now();
+    return d;
+  }
+  close(r,reason) {
+    r.phase='closed'; r.reason=reason; r.version++;
+    this.rooms.delete(r.code);
+  }
+  expireIfIdle(r) {
+    if(r.phase==='closed'||this.now()-r.lastActivity<IDLE_MS)return false;
+    this.close(r,'Комната закрыта после 10 минут без действий.');
+    return true;
   }
   captainAbsent(r,t) {
     const p=r.players.find(p=>p.id===t.captain);
@@ -43,6 +59,7 @@ export class Quiz extends RoomSessions {
     return !!d && !d.connections && this.now()-d.disconnectedAt>=30000;
   }
   tick(r) {
+    if(this.expireIfIdle(r))return true;
     let changed=false;
     if (r.phase==='review' && this.now()>=r.reviewEndsAt) {
       advanceAfterReview(r); changed=true;
@@ -109,6 +126,11 @@ export class Quiz extends RoomSessions {
     }
   }
   action(r,d,a) {
+    ensure(r.phase!=='closed','Комната уже закрыта.');
+    if(a.type==='closeRoom'){
+      ensure(r.creator===d.id,'Закрыть комнату может её создатель.');
+      this.close(r,'Создатель закрыл комнату.'); return;
+    }
     const t=r.teams.find(team=>team.id===d.team);
     if (r.phase==='lobby') this.lobbyAction(r,d,a);
     else {
@@ -144,13 +166,14 @@ export class Quiz extends RoomSessions {
         }
       }
     }
-    r.version++; r.touched=this.now();
+    r.version++; r.lastActivity=r.touched=this.now();
   }
   view(r,d) {
+    if(r.phase==='closed')return {code:r.code,version:r.version,phase:'closed',reason:r.reason};
     const local=ownPlayers(r,d);
     const mine=local.length?r.teams.find(t=>t.id===d.team):null;
     const q=pack[r.index], revealed=['review','finished'].includes(r.phase);
-    return {code:r.code,version:r.version,phase:r.phase,host:r.host===d.id,team:d.team,
+    return {code:r.code,version:r.version,phase:r.phase,host:r.host===d.id,canClose:r.creator===d.id,team:d.team,
       reviewEndsAt:r.reviewEndsAt,serverNow:this.now(),
       localNames:r.phase==='lobby'?local.map(p=>p.name):undefined,
       seats:r.phase==='lobby' && r.host===d.id ? r.devices.map(owner=>({

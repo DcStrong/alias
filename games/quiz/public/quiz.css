@@ -2,8 +2,10 @@
 .quiz-page button:disabled{cursor:default}.quiz-page .kicker{color:#b5ee7b;font-size:.78rem;line-height:1.35;font-weight:720;letter-spacing:.08em;text-transform:uppercase}
 .quiz-intro,.play-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:clamp(20px,4vw,48px);align-items:center;margin-top:24px}
 .quiz-intro h1{font-size:clamp(5rem,11vw,8.5rem);line-height:.98}.quiz-intro .lead{max-width:36em;font-size:1.15rem}.quiz-intro form{max-width:340px;margin-top:22px}
-.ticket,.question{background:#e8ebd9;border-radius:20px;color:#19231b;padding:clamp(22px,4vw,42px);border-top:6px solid #b5ee7b}
-.ticket .kicker,.question .kicker{color:#456044}.ticket h2{font-size:2rem;margin:.5em 0}.ticket ol{padding:0;list-style:none}.ticket li,.team-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #aeb8a9}.ticket li small{color:#485347}
+.ticket,.question{border-radius:20px;padding:clamp(22px,4vw,42px)}
+.ticket{background:#1b243a;border:1px solid #38445c;color:#edf0ff}
+.question{background:#e8ebd9;color:#19231b;border-top:6px solid #b5ee7b}
+.ticket .kicker{color:#b5ee7b}.question .kicker{color:#456044}.ticket h2{font-size:2rem;margin:.5em 0}.ticket ol{padding:0;list-style:none}.ticket li,.team-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #aeb8a9}.ticket li{border-color:#38445c}.ticket small{color:#b4c0d5}
 .play-grid{grid-template-columns:minmax(0,1.9fr) minmax(230px,1fr);align-items:start;gap:18px}.box{background:#1b2237;border:1px solid #38445c;border-radius:18px;padding:clamp(16px,3vw,26px);overflow-wrap:anywhere}
 .quiz-page .top,.quiz-page .inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.top{justify-content:space-between}.top .code{font-size:1rem}
 .quiz-page .inline>input,.quiz-page .inline>select{flex:1 1 10rem}.quiz-page label{margin:0}.quiz-page form,.quiz-page .field{display:grid;gap:7px;margin:14px 0}.box h2,.box h3{margin:0 0 12px}
@@ -31,3 +33,5 @@
 .review-controls {margin-top:16px}.countdown b {font-variant-numeric:tabular-nums;color:#b5ee7b}
 .invite-row {display:grid;gap:8px;margin-top:6px}
 .seat-players {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+.room-controls{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap;margin-top:24px}

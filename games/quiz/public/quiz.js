@@ -88,12 +88,13 @@ function finished() {
  ${single?`<p class="result-number">${sum(sorted[0])} из ${state.total}</p>`:''}
  ${sorted.map(t=>`<div class="label-row">${single?'':`<h3>${sorted.findIndex(x=>sum(x)===sum(t))+1} место · ${esc(t.name)} · ${sum(t)} из ${state.total}</h3>`}
  <ul class="team-list">${t.points.map((n,i)=>`<li>${state.rounds[i]} <b>${n} из 4</b></li>`).join('')}</ul></div>`).join('')}
- <p><a href="/quiz">Вернуться к квизу</a></p></section>`;
+ </section>`;
 }
 function render() {
  const focused=document.activeElement, focus=focused?.id, pos=focused?.selectionStart;
  root.innerHTML=`<div class="top"><h1>Квиз</h1><span>Комната <b class="code">${state.code}</b></span></div>`+
  (state.phase==='lobby'?lobby():state.phase==='finished'?finished():`<div class="play-grid"><div>${claimBox()}${state.phase==='review'?review():active()}</div><aside>${scoreBoard()}${participants()}</aside></div>`);
+ root.insertAdjacentHTML('beforeend',`<div class="room-controls">${btn('exitRoom','Выйти из комнаты',true)}${state.canClose?btn('closeRoom','Закрыть комнату',true):''}</div>`);
  for(const [id,value] of drafts) {
   if(id==='radio') {for(const radio of root.querySelectorAll('[name=answer]')) radio.checked=radio.value===value;}
   else {const input=document.getElementById(id);if(input && (input.tagName!=='SELECT'||[...input.options].some(o=>o.value===value)))input.value=value;}
@@ -107,23 +108,62 @@ function updateCountdown() {
  if(clock)clock.textContent=Math.max(0,Math.ceil((reviewDeadline-performance.now())/1000));
 }
 setInterval(updateCountdown,200);
-function accept(s) {
- if(state && s.version<=state.version)return;
+const roomKey='quiz.activeRoom';
+function savedRoom(){
+ try{return localStorage.getItem(roomKey);}catch{return null;}
+}
+function remember(code){
+ try{localStorage.setItem(roomKey,code);}catch{}
+}
+function forget(code){
+ try{if(savedRoom()===code)localStorage.removeItem(roomKey);}catch{}
+}
+function leaveRoom(code,message) {
+ forget(code);
+ stream?.close();stream=null;state=null;addingPlayer=false;drafts.clear();
+ history.replaceState(null,'','/quiz');$('#connection').textContent='';
+ home();info(message);
+}
+function accept(s,entering=false) {
+ if(!entering && (!state||state.code!==s.code))return;
+ if(state && s.code===state.code && s.version<=state.version)return;
+ if(s.phase==='closed'){leaveRoom(s.code,s.reason);return;}
  if(!state||s.phase!==state.phase||s.index!==state.index||s.team!==state.team)drafts.clear();
  if(s.phase==='review')reviewDeadline=performance.now()+Math.max(0,s.reviewEndsAt-s.serverNow);
- state=s;render();
+ state=s;render();updateCountdown();
 }
 async function post(path,body) {
  const response=await fetch('/api/quiz'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
- const data=await response.json();if(!response.ok)throw Error(data.error);return data;
+ const data=await response.json();
+ if(!response.ok)throw Object.assign(Error(data.error),{status:response.status});
+ return data;
 }
-async function enter(code) {
- const s=await post(code?'/'+encodeURIComponent(code)+'/join':'',{});
- history.replaceState(null,'','/quiz?room='+s.code);accept(s);
- stream?.close();stream=new EventSource('/api/quiz/'+s.code+'/events');
- stream.onmessage=e=>accept(JSON.parse(e.data));
- stream.onopen=()=>$('#connection').textContent='● В комнате';
- stream.onerror=()=>$('#connection').textContent='Переподключение…';
+function connect(code) {
+ stream?.close();
+ const source=stream=new EventSource('/api/quiz/'+code+'/events');
+ source.onmessage=e=>{if(stream===source)accept(JSON.parse(e.data));};
+ source.onopen=()=>{if(stream===source)$('#connection').textContent='● В комнате';};
+ source.onerror=async()=>{
+  if(stream!==source)return;
+  $('#connection').textContent='Переподключение…';
+  if(source.readyState!==EventSource.CLOSED)return;
+  try {
+   const res=await fetch('/api/quiz/'+code+'/resume',{cache:'no-store'});
+   if(stream!==source)return;
+   if(res.status===404||res.status===403){leaveRoom(code,'Комната или её сессия уже недоступна.');return;}
+  } catch { /* Retry once the server is reachable. */ }
+  setTimeout(()=>{if(stream===source)connect(code);},2000);
+ };
+}
+async function enter(code,{resume=false}={}) {
+ let s;
+ try{s=await post(code?'/'+encodeURIComponent(code)+(resume?'/resume':'/join'):'',{});}
+ catch(error){
+  if(code && (error.status===404||(resume && error.status===403)))leaveRoom(code,error.message);
+  throw error;
+ }
+ remember(s.code);history.replaceState(null,'','/quiz?room='+s.code);
+ accept(s,true);connect(s.code);
 }
 async function run(work) {
  if(busy)return;busy=true;info('');
@@ -148,10 +188,15 @@ root.addEventListener('change',e=>{
  rosterEdits=rosterEdits.then(async()=>{
    info('');
    accept(await post(path,edit));
- }).catch(error=>{render();info(error.message);});
+ }).catch(error=>{if(state)render();info(error.message);});
 });
 root.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.do==='exitRoom')return leaveRoom(state.code,'Вы вышли. Для возвращения откройте приглашение.');
+ if(b.dataset.do==='closeRoom'){
+  if(confirm('Закрыть эту комнату для всех участников?'))act('closeRoom');
+  return;
+ }
  if(b.dataset.remove)return act('remove',{player:b.dataset.remove});
  if(b.dataset.offline)return act('offlineSkip',{team:b.dataset.offline});
  if(b.dataset.do==='another'){addingPlayer=true;render();$('#name').focus();return;}
@@ -171,6 +216,14 @@ root.addEventListener('submit',e=>{
  case 'answer-form':return act('answer',{text:state.question.options?root.querySelector('[name=answer]:checked').value:$('#text-answer').value});
  }
 });
+window.addEventListener('pagehide',()=>{
+ stream?.close();stream=null;
+});
+window.addEventListener('pageshow',event=>{
+ if(event.persisted && state)run(()=>enter(state.code,{resume:true}));
+});
 home();
-const code=new URLSearchParams(location.search).get('room');
-if(code)run(()=>enter(code.toUpperCase()));
+const invited=new URLSearchParams(location.search).get('room')?.toUpperCase();
+const remembered=savedRoom();
+const code=invited||remembered;
+if(code)run(()=>enter(code,{resume:code===remembered}));
